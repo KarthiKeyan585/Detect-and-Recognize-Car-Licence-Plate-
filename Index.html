@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>License Plate Detection</title>
+
+<script async src="https://docs.opencv.org/4.x/opencv.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<style>
+body{
+    font-family:Arial;
+    background:#f2f2f2;
+    text-align:center;
+    padding:20px;
+}
+canvas,img{
+    max-width:100%;
+    border:1px solid #333;
+    margin-top:10px;
+}
+button{
+    padding:10px 20px;
+    margin:10px;
+    font-size:16px;
+}
+#result{
+    font-size:24px;
+    color:green;
+    font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Car License Plate Detection</h2>
+
+<input type="file" id="imageInput">
+
+<br>
+
+<img id="image" hidden>
+
+<canvas id="canvas"></canvas>
+
+<br>
+
+<button onclick="detectPlate()">Detect Plate</button>
+
+<h3>Detected Plate</h3>
+<div id="result">---</div>
+
+<script>
+
+const imageInput=document.getElementById("imageInput");
+const image=document.getElementById("image");
+const canvas=document.getElementById("canvas");
+
+imageInput.onchange=function(e){
+    image.src=URL.createObjectURL(e.target.files[0]);
+    image.onload=function(){
+        canvas.width=image.width;
+        canvas.height=image.height;
+        let ctx=canvas.getContext("2d");
+        ctx.drawImage(image,0,0);
+    }
+}
+
+async function detectPlate(){
+
+let src=cv.imread(image);
+
+let gray=new cv.Mat();
+cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
+
+let blur=new cv.Mat();
+cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
+
+let edge=new cv.Mat();
+cv.Canny(blur,edge,100,200);
+
+let contours=new cv.MatVector();
+let hierarchy=new cv.Mat();
+
+cv.findContours(edge,contours,hierarchy,cv.RETR_TREE,cv.CHAIN_APPROX_SIMPLE);
+
+let rect=null;
+
+for(let i=0;i<contours.size();i++){
+
+    let cnt=contours.get(i);
+    let r=cv.boundingRect(cnt);
+
+    let ratio=r.width/r.height;
+
+    if(ratio>2 && ratio<6 && r.width>100){
+        rect=r;
+        break;
+    }
+}
+
+if(rect){
+
+    let ctx=canvas.getContext("2d");
+
+    ctx.drawImage(image,0,0);
+
+    ctx.strokeStyle="red";
+    ctx.lineWidth=3;
+    ctx.strokeRect(rect.x,rect.y,rect.width,rect.height);
+
+    let plateCanvas=document.createElement("canvas");
+    plateCanvas.width=rect.width;
+    plateCanvas.height=rect.height;
+
+    let pctx=plateCanvas.getContext("2d");
+
+    pctx.drawImage(image,
+    rect.x,rect.y,rect.width,rect.height,
+    0,0,rect.width,rect.height);
+
+    const {data:{text}}=await Tesseract.recognize(
+        plateCanvas,
+        "eng"
+    );
+
+    document.getElementById("result").innerHTML=text;
+
+}else{
+
+    alert("Plate not detected.");
+
+}
+
+src.delete();
+gray.delete();
+blur.delete();
+edge.delete();
+contours.delete();
+hierarchy.delete();
+
+}
+
+</script>
+
+</body>
+</html>
